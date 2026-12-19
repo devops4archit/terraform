@@ -1,0 +1,3 @@
+subscription_id     = "f07517a6-f8c4-49b5-bd7b-416f50b6ad40"
+#resource_group_name = "rg-terraform-lab"
+location            = "centralindia"

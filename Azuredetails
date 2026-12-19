@@ -1,0 +1,13 @@
+Subscription      Subscription name          Azure subscription 1                 Found
+Subscription      Subscription ID            f07517a6-f8c4-49b5-bd7b-416f50b6ad40 Found
+Identity          Tenant ID                  5f28c109-e41f-4a80-b36d-14929a831d07 Found
+Subscription      State                      Enabled                              Found
+AKS               Resource group             Not found / not configured           Missing
+AKS               Region                     Not found / not configured           Missing
+AKS               Cluster name               Not found / not configured           Missing
+IaC state         State resource group       Not found / not configured           Missing
+IaC state         Storage account            Not found / not configured           Missing
+Pipeline identity Entra app name             Not found / not configured           Missing
+Pipeline identity Client ID                  Not found / not configured           Missing
+GitHub            Repository (manual input)  Not found / not configured           Not discoverable from Azure
+Security          Client secrets / passwords Not collected (by design)            Safe

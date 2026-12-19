@@ -1,0 +1,12 @@
+# Terraform local data and credentials
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+**/backend.hcl
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
