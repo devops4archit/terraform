@@ -1,0 +1,137 @@
+name: Terraform CI and deployment
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  terraform-checks:
+    name: Terraform checks and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.7.5
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      - name: Validate configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          for directory in backend tfpackage; do
+            terraform -chdir="$directory" init -backend=false -input=false
+            terraform -chdir="$directory" validate
+          done
+
+      - name: Run Terraform test cases
+        run: terraform -chdir=tfpackage test -no-color
+
+  iac-sast:
+    name: IaC SAST with Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Scan Terraform configurations
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform
+          soft_fail: false
+
+  dast:
+    name: DAST against temporary test application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Start temporary OWASP Juice Shop
+        run: |
+          docker network create dast
+          docker run -d --network dast --name juice-shop bkimminich/juice-shop:v17.1.1
+
+      - name: Run OWASP ZAP baseline scan
+        run: |
+          docker run --rm --network dast \
+            -v "$GITHUB_WORKSPACE:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://juice-shop:3000 -I -J dast-report.json
+
+      - name: Upload DAST report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-report
+          path: dast-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  apply:
+    name: Apply Terraform to Azure
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - terraform-checks
+      - iac-sast
+      - dast
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: tfpackage
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_vm_admin_password: ${{ secrets.WINDOWS_VM_ADMIN_PASSWORD }}
+      TF_STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+      TF_STATE_STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+      TF_STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
+      TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.7.5
+
+      - name: Require committed Azure backend configuration
+        run: test -f backend.tf
+
+      - name: Initialize remote state
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=$TF_STATE_RESOURCE_GROUP" \
+            -backend-config="storage_account_name=$TF_STATE_STORAGE_ACCOUNT" \
+            -backend-config="container_name=$TF_STATE_CONTAINER" \
+            -backend-config="key=$TF_STATE_KEY" \
+            -backend-config="use_azuread_auth=true" \
+            -backend-config="use_oidc=true"
+
+      - name: Create saved Terraform plan
+        run: terraform plan -input=false -no-color -out=tfplan
+
+      - name: Apply saved Terraform plan
+        run: terraform apply -input=false -auto-approve tfplan
