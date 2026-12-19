@@ -50,3 +50,27 @@ terraform init -migrate-state -backend-config=backend.hcl
 Review and confirm Terraform's migration prompt. After migration, Terraform automatically stores state in the configured blob during normal `plan`/`apply` operations; no separate state-file upload is needed. Keep `backend.tf` and the backend settings available for future `terraform init` runs. Do not use `-reconfigure` for this first migration, because it does not migrate local state.
 
 The state-storage resources are managed by this same Terraform state. Keep them intact: deleting the storage account or container would also delete or make the state inaccessible. For production, consider managing backend infrastructure from a separate bootstrap Terraform configuration/state.
+
+## GitHub Actions auto-apply
+
+The workflow at `.github/workflows/terraform-apply.yml` runs on every push to `main` and automatically applies the Terraform configuration in `tfpackage`. Before relying on it:
+
+1. Bootstrap the Azure backend locally and migrate the existing local state using the steps above. Commit `tfpackage/backend.tf` (copied from `backend.tf.example`); the workflow intentionally stops if this file is missing so it never applies with disposable runner-local state.
+2. Create an Azure app registration/service principal and add a federated credential with:
+   - Issuer: `https://token.actions.githubusercontent.com`
+   - Subject: `repo:devops4archit/terraform:ref:refs/heads/main`
+   - Audience: `api://AzureADTokenExchange`
+3. Grant that identity `Contributor` at the subscription (or appropriate deployment scope), `Storage Blob Data Contributor` on the state storage account, and the permission needed to register `Microsoft.Storage` if it is not already registered.
+4. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and add these repository variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `AZURE_CLIENT_ID` | App registration / service principal client ID |
+   | `AZURE_TENANT_ID` | Microsoft Entra tenant ID |
+   | `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+   | `TF_STATE_RESOURCE_GROUP` | `rg-terraform-state` |
+   | `TF_STATE_STORAGE_ACCOUNT` | Value of `terraform output -raw backend_storage_account_name` |
+   | `TF_STATE_CONTAINER` | `tfstate` |
+   | `TF_STATE_KEY` | `tfpackage.tfstate` |
+
+The workflow uses GitHub OIDC; no Azure client secret or GitHub token is stored in the repository. Each push to `main` runs `terraform plan` and then applies that saved plan automatically. Protect the `main` branch and review changes before merging, since a merged change can create, modify, or destroy Azure resources.
