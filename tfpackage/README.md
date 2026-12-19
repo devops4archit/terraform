@@ -1,5 +1,7 @@
 # Terraform package and Azure remote state
 
+Requires Terraform >= 1.7.0.
+
 ## Create the backend storage
 
 The backend storage must exist before Terraform can use it. First create it with the package's current local state:
@@ -65,14 +67,16 @@ terraform apply
 
 Do not commit the password or put it in `terraform.tfvars`. Terraform state contains sensitive resource data, so keep the remote state account private and access-controlled.
 
-## GitHub Actions auto-apply
+## GitHub Actions pipeline
 
-The workflow at `.github/workflows/terraform-apply.yml` runs on every push to `main` and automatically applies the Terraform configuration in `tfpackage`. Before relying on it:
+The workflow at `.github/workflows/terraform-ci.yml` runs for every push and pull request. It checks Terraform formatting and validity, runs Terraform test cases, scans the Terraform configurations with Checkov (IaC SAST), and runs an OWASP ZAP DAST baseline scan against a temporary OWASP Juice Shop test application. A successful push to `main` automatically applies the saved Terraform plan to Azure; other branches and pull requests never apply infrastructure. The test application is isolated to the DAST job and is not deployed to Azure.
+
+Before enabling automatic deployment:
 
 1. Bootstrap the Azure backend locally and migrate the existing local state using the steps above. Commit `tfpackage/backend.tf` (copied from `backend.tf.example`); the workflow intentionally stops if this file is missing so it never applies with disposable runner-local state.
 2. Create an Azure app registration/service principal and add a federated credential with:
    - Issuer: `https://token.actions.githubusercontent.com`
-   - Subject: `repo:devops4archit/terraform:ref:refs/heads/main`
+   - Subject: `repo:devops4archit/terraform:environment:production`
    - Audience: `api://AzureADTokenExchange`
 3. Grant that identity `Contributor` at the subscription (or appropriate deployment scope), `Storage Blob Data Contributor` on the state storage account, and the permission needed to register `Microsoft.Storage` if it is not already registered.
 4. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and add these repository variables:
@@ -87,6 +91,6 @@ The workflow at `.github/workflows/terraform-apply.yml` runs on every push to `m
    | `TF_STATE_CONTAINER` | `tfstate` |
    | `TF_STATE_KEY` | `tfpackage.tfstate` |
 
-5. In **Settings > Secrets and variables > Actions > Secrets**, add `WINDOWS_VM_ADMIN_PASSWORD` with a strong Windows-compatible password.
+5. In **Settings > Environments**, configure the `production` environment to allow deployments only from `main`. In **Settings > Secrets and variables > Actions > Secrets**, add `WINDOWS_VM_ADMIN_PASSWORD` with a strong Windows-compatible password. Configure environment protection rules (such as required reviewers) if approval is desired before production applies.
 
-The workflow uses GitHub OIDC; no Azure client secret or GitHub token is stored in the repository. Each push to `main` runs `terraform plan` and then applies that saved plan automatically. This includes creating the VM and may incur ongoing Azure charges. Protect the `main` branch and review changes before merging, since a merged change can create, modify, or destroy Azure resources.
+The workflow uses GitHub OIDC; no Azure client secret or GitHub token is stored in the repository. Every push runs the checks and security scans; each successful push to `main` runs `terraform plan` and applies that saved plan automatically. This includes creating the VM and may incur ongoing Azure charges. Protect the `main` branch and review changes before merging, since a merged change can create, modify, or destroy Azure resources.

@@ -1,7 +1,7 @@
 # Azure Terraform starter with remote Blob state
 
 ## Prerequisites
-- Azure CLI, Terraform >= 1.6, PowerShell 7+ (Windows PowerShell 5.1 should also work)
+- Azure CLI, Terraform >= 1.7, PowerShell 7+ (Windows PowerShell 5.1 should also work)
 - `az login` and permission to create resource groups/storage accounts and assign RBAC roles (Owner or User Access Administrator / RBAC Administrator plus resource creation rights)
 - Azure subscription ID
 

@@ -94,6 +94,16 @@ variable "vm_admin_password" {
   description = "Local administrator password for the lab1 Windows VM. Supply it through TF_VAR_vm_admin_password or a secret store."
   type        = string
   sensitive   = true
+
+  validation {
+    condition = length(var.vm_admin_password) >= 12 && length(var.vm_admin_password) <= 123 && (
+      (length(regexall("[A-Z]", var.vm_admin_password)) > 0 ? 1 : 0) +
+      (length(regexall("[a-z]", var.vm_admin_password)) > 0 ? 1 : 0) +
+      (length(regexall("[0-9]", var.vm_admin_password)) > 0 ? 1 : 0) +
+      (length(regexall("[^A-Za-z0-9]", var.vm_admin_password)) > 0 ? 1 : 0)
+    ) >= 3
+    error_message = "The Windows administrator password must be 12-123 characters and include at least three of uppercase, lowercase, numeric, and special characters."
+  }
 }
 
 locals {
