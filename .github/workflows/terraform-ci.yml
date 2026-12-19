@@ -3,6 +3,13 @@ name: Terraform CI and deployment
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      approve_policy_failure:
+        description: Approve Terraform apply when Checkov fails
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -83,7 +90,24 @@ jobs:
 
   apply:
     name: Apply Terraform to Azure
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      (
+        (
+          github.event_name == 'push' &&
+          needs.terraform-checks.result == 'success' &&
+          needs.iac-sast.result == 'success' &&
+          needs.dast.result == 'success'
+        ) ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          inputs.approve_policy_failure &&
+          needs.terraform-checks.result == 'success' &&
+          needs.iac-sast.result == 'failure' &&
+          needs.dast.result == 'success'
+        )
+      )
     needs:
       - terraform-checks
       - iac-sast
