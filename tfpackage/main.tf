@@ -50,6 +50,19 @@ resource "azurerm_storage_container" "terraform_state" {
   container_access_type = "private"
 }
 
+module "lab1" {
+  source              = "./modules/windows-vm"
+  name                = "lab1"
+  resource_group_name = azurerm_resource_group.demo.name
+  location            = var.location
+  admin_username      = var.vm_admin_username
+  admin_password      = var.vm_admin_password
+  tags = {
+    environment = "lab"
+    managed_by  = "terraform"
+  }
+}
+
 variable "resource_group_name" {
   type    = string
   default = "rg-terraform-lab"
@@ -71,6 +84,18 @@ variable "backend_storage_account_name" {
   }
 }
 
+variable "vm_admin_username" {
+  description = "Local administrator username for the lab1 Windows VM."
+  type        = string
+  default     = "azureadmin"
+}
+
+variable "vm_admin_password" {
+  description = "Local administrator password for the lab1 Windows VM. Supply it through TF_VAR_vm_admin_password or a secret store."
+  type        = string
+  sensitive   = true
+}
+
 locals {
   backend_storage_account_name = var.backend_storage_account_name != "" ? var.backend_storage_account_name : "tfstate${substr(sha256(var.subscription_id), 0, 16)}"
 }
@@ -89,4 +114,12 @@ output "backend_storage_account_name" {
 
 output "backend_container_name" {
   value = azurerm_storage_container.terraform_state.name
+}
+
+output "lab1_private_ip_address" {
+  value = module.lab1.private_ip_address
+}
+
+output "lab1_vm_id" {
+  value = module.lab1.vm_id
 }

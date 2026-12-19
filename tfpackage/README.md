@@ -51,6 +51,20 @@ Review and confirm Terraform's migration prompt. After migration, Terraform auto
 
 The state-storage resources are managed by this same Terraform state. Keep them intact: deleting the storage account or container would also delete or make the state inaccessible. For production, consider managing backend infrastructure from a separate bootstrap Terraform configuration/state.
 
+## Windows lab VM
+
+The root configuration calls `modules/windows-vm` to create a Windows Server 2022 VM named `lab1` in `rg-terraform-lab`. It uses `Standard_B2s`, a 64-GB Standard_LRS OS disk, and a private VNet/subnet with no public IP or inbound RDP rule. The VM is private-only; connect through an existing VPN or add a separately secured access path such as Azure Bastion if remote access is needed.
+
+The VM administrator password is required and sensitive. For a local run, set it in the current PowerShell session before planning/applying:
+
+```powershell
+$env:TF_VAR_vm_admin_password = '<strong-password>'
+terraform plan
+terraform apply
+```
+
+Do not commit the password or put it in `terraform.tfvars`. Terraform state contains sensitive resource data, so keep the remote state account private and access-controlled.
+
 ## GitHub Actions auto-apply
 
 The workflow at `.github/workflows/terraform-apply.yml` runs on every push to `main` and automatically applies the Terraform configuration in `tfpackage`. Before relying on it:
@@ -73,4 +87,6 @@ The workflow at `.github/workflows/terraform-apply.yml` runs on every push to `m
    | `TF_STATE_CONTAINER` | `tfstate` |
    | `TF_STATE_KEY` | `tfpackage.tfstate` |
 
-The workflow uses GitHub OIDC; no Azure client secret or GitHub token is stored in the repository. Each push to `main` runs `terraform plan` and then applies that saved plan automatically. Protect the `main` branch and review changes before merging, since a merged change can create, modify, or destroy Azure resources.
+5. In **Settings > Secrets and variables > Actions > Secrets**, add `WINDOWS_VM_ADMIN_PASSWORD` with a strong Windows-compatible password.
+
+The workflow uses GitHub OIDC; no Azure client secret or GitHub token is stored in the repository. Each push to `main` runs `terraform plan` and then applies that saved plan automatically. This includes creating the VM and may incur ongoing Azure charges. Protect the `main` branch and review changes before merging, since a merged change can create, modify, or destroy Azure resources.
